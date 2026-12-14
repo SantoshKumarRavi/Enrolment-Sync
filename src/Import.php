@@ -20,6 +20,17 @@ final class Import
             $db->exec(file_get_contents(__DIR__ . '/plan.sql'));
             $counts = array_fill_keys(['create', 'update', 'unchanged', 'skip', 'conflict', 'remove'], 0);
             $digest = hash_init('sha256');
+            // Bind a preview to the configured destination even if two databases have identical rows.
+            hash_update($digest, $db->query(
+                "SELECT concat_ws('/', current_database(), current_user, inet_server_addr(), inet_server_port())"
+            )->fetchColumn());
+            // Bound cursor memory for wide records while avoiding thousands of remote round trips.
+            $width = $db->query(
+                "SELECT greatest(
+                    (SELECT max(octet_length(raw) + coalesce(octet_length(previous),0)) FROM plan),
+                    (SELECT max(octet_length(previous)) FROM removals), 1024)"
+            )->fetchColumn();
+            $limit = max(1, min(2000, intdiv(2097152, (int) $width)));
             $queries = [
                 "SELECT line,email,course_code,role,action,reason,detail,raw,previous,
                  CASE WHEN action IN ('create','update') THEN
@@ -32,7 +43,7 @@ final class Import
             foreach ($queries as $query) {
                 $db->exec("DECLARE preview_rows CURSOR FOR $query");
                 do {
-                    $rows = $db->query('FETCH 32 FROM preview_rows')->fetchAll(PDO::FETCH_ASSOC);
+                    $rows = $db->query("FETCH $limit FROM preview_rows")->fetchAll(PDO::FETCH_ASSOC);
                     foreach ($rows as $row) {
                         ++$counts[$row['action']];
                         hash_update($digest, serialize($row));
@@ -86,4 +97,3 @@ final class Import
         $this->db->exec('ANALYZE incoming');
     }
 }
-
