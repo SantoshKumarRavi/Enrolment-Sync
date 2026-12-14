@@ -48,6 +48,8 @@ Use the exact host, port and username supplied for your connection. For certific
 
 ## CLI
 
+See the [CLI, HTTP and MCP walkthrough](docs/INTERFACES.md) for runnable PowerShell examples, expected results, a demo prompt and automated interface checks.
+
 ~~~sh
 php bin/sync create-schema
 php bin/sync import --file sample/enrolments_sample.csv --dry-run
