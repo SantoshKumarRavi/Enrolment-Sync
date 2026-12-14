@@ -1,0 +1,16 @@
+<?php
+
+declare(strict_types=1);
+
+require dirname(__DIR__) . '/src/bootstrap.php';
+
+try {
+    $db = database();
+    $info = $db->query("SELECT current_database(), current_setting('server_version')")->fetch(PDO::FETCH_NUM);
+    $host = databaseSettings()('DB_HOST', '127.0.0.1');
+    $safeHost = preg_match('/^[a-z0-9.-]+$/iD', $host) ? $host : '[hidden]';
+    printf("Connected to %s | Database %s | PostgreSQL %s\n", $safeHost, $info[0], $info[1]);
+} catch (Throwable $error) {
+    fwrite(STDERR, "Connection failed. Check docs/SUPABASE.md and the private .env settings.\n");
+    exit(1);
+}

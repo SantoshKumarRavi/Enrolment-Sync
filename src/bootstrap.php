@@ -5,7 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/Csv.php';
 require_once __DIR__ . '/Import.php';
 
-function database(): PDO
+function databaseSettings(): Closure
 {
     $config = [];
     foreach (@file(dirname(__DIR__) . '/.env', FILE_IGNORE_NEW_LINES) ?: [] as $line) {
@@ -13,8 +13,13 @@ function database(): PDO
             $config[$parts[1]] = $parts[2];
         }
     }
-    $get = static fn(string $key, string $default = '') =>
+    return static fn(string $key, string $default = '') =>
         getenv($key) !== false ? getenv($key) : ($config[$key] ?? $default);
+}
+
+function database(): PDO
+{
+    $get = databaseSettings();
     $dsn = sprintf(
         'pgsql:host=%s;port=%d;dbname=%s;sslmode=%s;connect_timeout=10',
         $get('DB_HOST', '127.0.0.1'),

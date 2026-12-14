@@ -31,6 +31,8 @@ For live frontend development keep the PHP server running and use npm --prefix w
 
 ## Database configuration and Supabase
 
+[Find each credential and test the connection](docs/SUPABASE.md)
+
 The root .env uses plain KEY=value lines without quotes or URI encoding. Process environment variables override the file. Keep credentials out of Git. For Supabase use the database connection details from a dedicated project's Connect panel. Use the session pooler or direct connection to support session settings, temporary tables and COPY. Use the database password, never an API key.
 
 ~~~ini
