@@ -1,0 +1,86 @@
+<?php
+
+declare(strict_types=1);
+
+require dirname(__DIR__) . '/src/Preview.php';
+
+function tools(): array
+{
+    $definitions = [];
+    foreach (['preview_import', 'apply_import'] as $name) {
+        $apply = $name === 'apply_import';
+        $fields = $apply ? ['file', 'token'] : ['file'];
+        $definitions[] = [
+            'name' => $name,
+            'description' => $apply
+                ? 'Apply the same CSV snapshot with its preview token. Confirm removals with the user first.'
+                : 'Preview a CSV filename inside the import directory. Returns counts, first 25 changes and a token.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => array_fill_keys($fields, ['type' => 'string']),
+                'required' => $fields,
+                'additionalProperties' => false,
+            ],
+            'annotations' => ['readOnlyHint' => !$apply, 'destructiveHint' => $apply],
+        ];
+    }
+    return $definitions;
+}
+
+function invokeTool(array $params): array
+{
+    try {
+        $args = $params['arguments'] ?? [];
+        $name = $args['file'] ?? '';
+        $root = realpath(getenv('SYNC_IMPORT_DIR') ?: dirname(__DIR__) . '/sample');
+        $file = $root ? realpath($root . DIRECTORY_SEPARATOR . $name) : false;
+        if (!$file || dirname($file) !== $root || !is_file($file) || !is_readable($file)
+            || !preg_match('/^[^\/\\\\:]+\.csv$/iD', $name)
+        ) {
+            throw new DomainException('Provide a CSV filename inside SYNC_IMPORT_DIR.');
+        }
+        $api = new Preview(new Import(database()));
+        $result = match ($params['name'] ?? '') {
+            'preview_import' => $api->create($file),
+            'apply_import' => $api->apply($args['token'] ?? '', $file),
+            default => throw new DomainException('Unknown tool.'),
+        };
+        return ['content' => [['type' => 'text', 'text' => json_encode($result, JSON_THROW_ON_ERROR)]]];
+    } catch (Throwable $error) {
+        return ['isError' => true, 'content' => [['type' => 'text', 'text' => message($error)]]];
+    }
+}
+
+function serve(): void
+{
+    while (($line = fgets(STDIN)) !== false) {
+        $request = json_decode($line, true);
+        $response = ['jsonrpc' => '2.0', 'id' => $request['id'] ?? null];
+        if (!is_array($request) || !isset($request['method'])) {
+            $response['error'] = ['code' => -32600, 'message' => 'Invalid request'];
+        } elseif (!array_key_exists('id', $request)) {
+            continue;
+        } else {
+            $params = $request['params'] ?? [];
+            $result = match ($request['method']) {
+                'initialize' => [
+                    'protocolVersion' => '2025-06-18',
+                    'capabilities' => ['tools' => (object) []],
+                    'serverInfo' => ['name' => 'enrolment-sync', 'version' => '1.0.0'],
+                ],
+                'ping' => (object) [],
+                'tools/list' => ['tools' => tools()],
+                'tools/call' => invokeTool((array) $params),
+                default => null,
+            };
+            if ($result === null) {
+                $response['error'] = ['code' => -32601, 'message' => 'Method not found'];
+            } else {
+                $response['result'] = $result;
+            }
+        }
+        fwrite(STDOUT, json_encode($response) . "\n");
+    }
+}
+
+serve();
