@@ -1,0 +1,84 @@
+<?php
+
+declare(strict_types=1);
+
+final class Import
+{
+    public function __construct(private PDO $db)
+    {
+    }
+
+    public function run(string $path, bool $apply, callable $emit, ?string $expected = null): array
+    {
+        $db = $this->db;
+        $db->beginTransaction();
+        try {
+            $this->stage($path);
+            $db->exec("SET LOCAL lock_timeout='30s'");
+            $mode = $apply ? 'SHARE ROW EXCLUSIVE' : 'SHARE';
+            $db->exec("LOCK TABLE enrolment_sync.enrolments IN $mode MODE");
+            $db->exec(file_get_contents(__DIR__ . '/plan.sql'));
+            $counts = array_fill_keys(['create', 'update', 'unchanged', 'skip', 'conflict', 'remove'], 0);
+            $digest = hash_init('sha256');
+            $queries = [
+                'SELECT line,email,course_code,role,action,reason,raw FROM plan ORDER BY line',
+                "SELECT email,course_code,'remove' AS action,'absent_from_snapshot' AS reason
+                 FROM removals ORDER BY email,course_code",
+            ];
+            foreach ($queries as $query) {
+                $db->exec("DECLARE preview_rows CURSOR FOR $query");
+                do {
+                    $rows = $db->query('FETCH 256 FROM preview_rows')->fetchAll(PDO::FETCH_ASSOC);
+                    foreach ($rows as $row) {
+                        ++$counts[$row['action']];
+                        hash_update($digest, serialize($row));
+                        $emit($row);
+                    }
+                } while ($rows);
+                $db->exec('CLOSE preview_rows');
+            }
+            $hash = hash_final($digest);
+            if ($expected !== null && !hash_equals($expected, $hash)) {
+                throw new DomainException('Preview changed. Preview again before applying.');
+            }
+            if ($apply) {
+                $db->exec(file_get_contents(__DIR__ . '/apply.sql'));
+                $db->commit();
+            } else {
+                $db->rollBack();
+            }
+            return ['counts' => $counts, 'hash' => $hash];
+        } catch (Throwable $error) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $error;
+        }
+    }
+
+    private function stage(string $path): void
+    {
+        $this->db->exec('CREATE TEMP TABLE incoming (
+            line integer PRIMARY KEY,email text,first_name text,last_name text,course_code text,
+            role text,starts_at timestamptz,ends_at timestamptz,status text,source_updated_at timestamptz,
+            problem text,raw text
+        ) ON COMMIT DROP');
+        $batch = [];
+        $size = 0;
+        foreach (Csv::read($path) as $row) {
+            $encoded = implode("\t", array_map(static fn($value) => $value === null ? '\N' :
+                strtr((string) $value, ["\\" => "\\\\", "\t" => "\\t", "\r" => "\\r", "\n" => "\\n"]), $row));
+            $batch[] = $encoded;
+            $size += strlen($encoded);
+            if ($size >= 1048576 || count($batch) >= 3000) {
+                $this->db->pgsqlCopyFromArray('incoming', $batch);
+                $batch = [];
+                $size = 0;
+            }
+        }
+        if ($batch) {
+            $this->db->pgsqlCopyFromArray('incoming', $batch);
+        }
+        $this->db->exec('ANALYZE incoming');
+    }
+}

@@ -1,0 +1,61 @@
+<?php
+
+declare(strict_types=1);
+
+require dirname(__DIR__) . '/src/bootstrap.php';
+
+function main(array $args): void
+{
+    if ($args === ['create-schema']) {
+        database()->exec(file_get_contents(dirname(__DIR__) . '/src/schema.sql'));
+        echo "Schema ready.\n";
+        return;
+    }
+    $usage = 'Usage: php bin/sync create-schema | import --file <csv> [--dry-run] [--format=json|text]';
+    if (array_shift($args) !== 'import') {
+        throw new DomainException($usage);
+    }
+    $options = [];
+    while ($args) {
+        [$key, $value] = array_pad(explode('=', array_shift($args), 2), 2, null);
+        if (isset($options[$key])) {
+            throw new DomainException($usage);
+        }
+        $options[$key] = match ($key) {
+            '--dry-run' => $value === null ? true : throw new DomainException($usage),
+            '--format' => in_array($value, ['json', 'text'], true) ? $value : throw new DomainException($usage),
+            '--file' => $value ?? array_shift($args),
+            default => throw new DomainException($usage),
+        };
+    }
+    $path = $options['--file'] ?? '';
+    if (!$path || str_starts_with($path, '--')) {
+        throw new DomainException($usage);
+    }
+    $json = ($options['--format'] ?? '') === 'json';
+    $output = tmpfile();
+    $separator = '';
+    $write = static function (array $row) use ($json, $output, &$separator): void {
+        if (!isset($row['line'])) {
+            if (!$json) {
+                fwrite($output, "Remove {$row['email']} {$row['course_code']}\n");
+            }
+            return;
+        }
+        $item = array_intersect_key($row, array_flip(['line', 'action', 'reason']));
+        fwrite($output, $json ? $separator . json_encode($item) : implode(' ', $item) . "\n");
+        $separator = ',';
+    };
+    $result = (new Import(database()))->run($path, !isset($options['--dry-run']), $write);
+    rewind($output);
+    echo $json ? '{"rows":[' : '';
+    fpassthru($output);
+    echo $json ? "]}\n" : json_encode($result['counts']) . "\n";
+}
+
+try {
+    main(array_slice($argv, 1));
+} catch (Throwable $error) {
+    fwrite(STDERR, message($error) . PHP_EOL);
+    exit(1);
+}

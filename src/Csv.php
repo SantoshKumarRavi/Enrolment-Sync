@@ -1,0 +1,113 @@
+<?php
+
+declare(strict_types=1);
+
+final class Csv
+{
+    public const FIELDS = [
+        'email', 'first_name', 'last_name', 'course_code', 'role',
+        'starts_at', 'ends_at', 'status', 'source_updated_at',
+    ];
+
+    public static function read(string $path): Generator
+    {
+        if (!is_file($path) || !($file = @fopen($path, 'rb'))) {
+            throw new DomainException('CSV file missing or unreadable.');
+        }
+        $zone = new DateTimeZone('Pacific/Auckland');
+        $header = null;
+        $line = 0;
+        try {
+            foreach (self::records($file) as $cells) {
+                if ($header === null) {
+                    $header = array_map('trim', $cells);
+                    $missing = array_diff(self::FIELDS, $header);
+                    if ($missing || count(array_unique($header)) !== count($header)) {
+                        throw new DomainException('Duplicate headers or missing columns: ' . implode(', ', $missing));
+                    }
+                    continue;
+                }
+                $line++;
+                if (count($cells) > count($header)) {
+                    throw new DomainException("Too many columns in data row $line.");
+                }
+                $raw = array_combine($header, array_pad($cells, count($header), ''));
+                $row = array_map('trim', $raw);
+                $row['email'] = strtolower($row['email']);
+                foreach (['first_name', 'last_name'] as $field) {
+                    $row[$field] = trim(preg_replace('/\s+/u', ' ', $row[$field]));
+                }
+                $reason = self::validate($row, $zone);
+                $values = [];
+                foreach (self::FIELDS as $field) {
+                    $values[] = $reason && str_ends_with($field, '_at') ? null : $row[$field];
+                }
+                yield [$line, ...$values, $reason, json_encode((object) $raw, JSON_THROW_ON_ERROR)];
+            }
+            if (!$line) {
+                throw new DomainException('Expected a CSV header and at least one data row.');
+            }
+        } finally {
+            fclose($file);
+        }
+    }
+
+    private static function records($file): Generator
+    {
+        if (fread($file, 3) !== "\xEF\xBB\xBF") {
+            rewind($file);
+        }
+        $buffer = '';
+        $number = 0;
+        while (($part = fgets($file, 65538)) !== false) {
+            $buffer .= $part;
+            if (strlen($buffer) > 65536 || str_contains($buffer, "\0")) {
+                throw new DomainException('Invalid or oversized CSV record ' . ($number + 1));
+            }
+            if (substr_count($buffer, '"') % 2) {
+                continue;
+            }
+            $record = rtrim($buffer, "\r\n");
+            $buffer = '';
+            if ($record === '') {
+                continue;
+            }
+            ++$number;
+            if (!mb_check_encoding($record, 'UTF-8')
+                || !preg_match('/^(?:"[^"]*+(?:""[^"]*+)*+"|[^",]*+)(?:,(?:"[^"]*+(?:""[^"]*+)*+"|[^",]*+))*+$/D', $record)
+            ) {
+                throw new DomainException("Malformed CSV record $number. Check quoting and UTF-8 encoding.");
+            }
+            yield str_getcsv($record, ',', '"', '');
+        }
+        if ($buffer !== '' || !feof($file)) {
+            throw new DomainException('Incomplete or unreadable CSV record ' . ($number + 1));
+        }
+    }
+
+    private static function validate(array &$row, DateTimeZone $zone): ?string
+    {
+        foreach (self::FIELDS as $field) {
+            if ($row[$field] === '') {
+                return 'missing_field';
+            }
+        }
+        if (!filter_var($row['email'], FILTER_VALIDATE_EMAIL)) {
+            return 'invalid_email';
+        }
+        if (!in_array($row['role'], ['student', 'teacher', 'assistant'], true)
+            || !in_array($row['status'], ['active', 'suspended'], true)
+            || strlen($row['course_code']) > 512
+        ) {
+            return 'missing_field';
+        }
+        foreach (['starts_at', 'ends_at', 'source_updated_at'] as $field) {
+            $date = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i:s', $row[$field], $zone);
+            if (!$date || $date->format('Y-m-d\TH:i:s') !== $row[$field] || $date->format('Y') === '0000') {
+                return 'bad_date';
+            }
+            $row[$field] = $date->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+        }
+        return $row['ends_at'] < $row['starts_at'] ? 'ends_before_start' : null;
+    }
+}
