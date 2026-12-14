@@ -24,6 +24,7 @@ type Row = {
   role?: string;
   action: string;
   reason: string;
+  detail?: string;
   changes?: Record<string, [string | null, string | null]>;
 };
 type Preview = { rows: Row[]; counts: Record<string, number>; token: string };
@@ -255,8 +256,9 @@ function App() {
           <>
             {done ? (
               <div className="success">
-                <CircleCheck /> {changes.toLocaleString()} changes applied. The
-                table shows the original preview.
+                <CircleCheck /> {changes.toLocaleString()}{" "}
+                {changes === 1 ? "change" : "changes"} applied. The table shows
+                the original preview.
               </div>
             ) : counts.remove > 0 ? (
               <aside>
@@ -305,7 +307,7 @@ function App() {
                           <span className={"tag " + r.action}>{r.action}</span>
                         </td>
                         <td>
-                          {reasons[r.reason]}
+                          {r.detail || reasons[r.reason]}
                           {r.changes && (
                             <details>
                               <summary>View fields</summary>

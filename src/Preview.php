@@ -41,10 +41,10 @@ final class Preview
             if (in_array($row['action'], ['skip', 'conflict'], true)) {
                 $raw = json_decode($row['raw'], true, flags: JSON_THROW_ON_ERROR);
                 if (!$header) {
-                    self::csv($rejects, ['line', 'reason', ...array_keys($raw)]);
+                    self::csv($rejects, ['line', 'reason', 'detail', ...array_keys($raw)]);
                     $header = true;
                 }
-                self::csv($rejects, [$row['line'], $row['reason'], ...array_values($raw)]);
+                self::csv($rejects, [$row['line'], $row['reason'], $row['detail'], ...array_values($raw)]);
             }
             $old = json_decode($row['previous'] ?? '{}', true);
             $new = json_decode($row['proposed'] ?? '{}', true);
@@ -138,3 +138,4 @@ final class Preview
         }
     }
 }
+

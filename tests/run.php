@@ -59,6 +59,10 @@ function suite(bool $large): void
     check($count() === 32 && $import->run($sample, true, $noop)['counts']['unchanged'] === 32, 'idempotent imports');
     check($db->query("SELECT starts_at FROM enrolment_sync.enrolments WHERE email='user1@example.com'")->fetchColumn() === '2026-03-10 20:00:00+00', 'Auckland to UTC');
     $base = $lines[1];
+    $write([str_replace(['09:00:00','17:00:00'], ['09:00','17:00:00.321'], $base)]);
+    check($import->run($path, false, $noop)['counts']['update'] === 1, 'ISO minute and fractional second precision');
+    $write([str_replace('2026-03-11T09:00:00', '2026-09-27T02:30:00', $base)]);
+    check($import->run($path, false, $noop)['counts']['skip'] === 1, 'Auckland missing spring hour');
     $write([
         str_replace('03-11', '02-30', $base), $base, $base,
         str_replace('02-11', '02-10', $base), str_replace('11-11', '01-11', $base),

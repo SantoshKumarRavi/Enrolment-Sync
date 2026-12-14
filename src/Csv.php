@@ -37,12 +37,13 @@ final class Csv
                 foreach (['first_name', 'last_name'] as $field) {
                     $row[$field] = trim(preg_replace('/\s+/u', ' ', $row[$field]));
                 }
-                $reason = self::validate($row, $zone);
+                $issues = self::validate($row, $zone);
+                $reason = array_key_first($issues);
                 $values = [];
                 foreach (self::FIELDS as $field) {
                     $values[] = $reason && str_ends_with($field, '_at') ? null : $row[$field];
                 }
-                yield [$line, ...$values, $reason, json_encode((object) $raw, JSON_THROW_ON_ERROR)];
+                yield [$line, ...$values, $reason, implode(' | ', $issues), json_encode((object) $raw, JSON_THROW_ON_ERROR)];
             }
             if (!$line) {
                 throw new DomainException('Expected a CSV header and at least one data row.');
@@ -85,29 +86,55 @@ final class Csv
         }
     }
 
-    private static function validate(array &$row, DateTimeZone $zone): ?string
+    private static function validate(array &$row, DateTimeZone $zone): array
     {
-        foreach (self::FIELDS as $field) {
-            if ($row[$field] === '') {
-                return 'missing_field';
-            }
+        $issues = [];
+        $missing = array_filter(self::FIELDS, static fn($key) => $row[$key] === '');
+        if ($missing) {
+            $issues['missing_field'] = 'Required: ' . implode(', ', $missing);
         }
-        if (!filter_var($row['email'], FILTER_VALIDATE_EMAIL)) {
-            return 'invalid_email';
+        if ($row['email'] !== '' && !filter_var($row['email'], FILTER_VALIDATE_EMAIL)) {
+            $issues['invalid_email'] = 'Invalid email';
         }
-        if (!in_array($row['role'], ['student', 'teacher', 'assistant'], true)
-            || !in_array($row['status'], ['active', 'suspended'], true)
-            || strlen($row['course_code']) > 512
-        ) {
-            return 'missing_field';
+        $invalid = [];
+        if (!in_array($row['role'], ['', 'student', 'teacher', 'assistant'], true)) {
+            $invalid[] = 'role';
         }
+        if (!in_array($row['status'], ['', 'active', 'suspended'], true)) {
+            $invalid[] = 'status';
+        }
+        if (strlen($row['course_code']) > 512) {
+            $invalid[] = 'course_code';
+        }
+        if ($invalid) {
+            $issues['missing_field'] = trim(($issues['missing_field'] ?? '') . ' Invalid: ' . implode(', ', $invalid));
+        }
+        $bad = [];
         foreach (['starts_at', 'ends_at', 'source_updated_at'] as $field) {
-            $date = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i:s', $row[$field], $zone);
-            if (!$date || $date->format('Y-m-d\TH:i:s') !== $row[$field] || $date->format('Y') === '0000') {
-                return 'bad_date';
+            $value = $row[$field];
+            if ($value === '') {
+                continue;
             }
-            $row[$field] = $date->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+            if (strlen($value) === 16) {
+                $value .= ':00';
+            }
+            [$whole, $fraction] = array_pad(explode('.', $value, 2), 2, '0');
+            $date = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i:s', $whole, $zone);
+            if (!$date || $date->format('Y-m-d\TH:i:s') !== $whole || $date->format('Y') === '0000'
+                || !preg_match('/^[0-9]{1,6}$/D', $fraction)
+            ) {
+                $bad[] = $field;
+                continue;
+            }
+            $row[$field] = $date->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s')
+                . '.' . str_pad($fraction, 6, '0');
         }
-        return $row['ends_at'] < $row['starts_at'] ? 'ends_before_start' : null;
+        if ($bad) {
+            $issues['bad_date'] = 'Invalid Auckland time: ' . implode(', ', $bad);
+        }
+        if (!array_intersect(['starts_at', 'ends_at'], [...$missing, ...$bad]) && $row['ends_at'] < $row['starts_at']) {
+            $issues['ends_before_start'] = 'End before start';
+        }
+        return $issues;
     }
 }

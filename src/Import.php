@@ -21,7 +21,7 @@ final class Import
             $counts = array_fill_keys(['create', 'update', 'unchanged', 'skip', 'conflict', 'remove'], 0);
             $digest = hash_init('sha256');
             $queries = [
-                "SELECT line,email,course_code,role,action,reason,raw,previous,
+                "SELECT line,email,course_code,role,action,reason,detail,raw,previous,
                  CASE WHEN action IN ('create','update') THEN
                  json_build_object('first_name',first_name,'last_name',last_name,'role',role,
                     'starts_at',starts_at,'ends_at',ends_at,'status',status,'source_updated_at',source_updated_at)::text
@@ -65,7 +65,7 @@ final class Import
         $this->db->exec('CREATE TEMP TABLE incoming (
             line integer PRIMARY KEY,email text,first_name text,last_name text,course_code text,
             role text,starts_at timestamptz,ends_at timestamptz,status text,source_updated_at timestamptz,
-            problem text,raw text
+            problem text,detail text,raw text
         ) ON COMMIT DROP');
         $batch = [];
         $size = 0;
@@ -86,3 +86,4 @@ final class Import
         $this->db->exec('ANALYZE incoming');
     }
 }
+

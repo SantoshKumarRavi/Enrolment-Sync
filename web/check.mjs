@@ -73,8 +73,16 @@ try {
   await page.goto("http://127.0.0.1:18091");
   await page.getByText("Choose file").waitFor();
   await page.screenshot({ path: "var/home.png" });
-  await page.locator("input").setInputFiles("sample/" + file);
+  await page.locator("input").setInputFiles({
+    name: file,
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      readFileSync("sample/" + file, "utf8").replace("Linh,", "Marina,"),
+    ),
+  });
   await page.getByText("Apply import").waitFor();
+  await page.getByText("View fields").first().click();
+  await page.getByText("Linh → Marina").waitFor();
   await page.getByLabel("Next page").click();
   await page.getByText("user36@example.com").waitFor();
   await page.getByRole("button", { name: /conflict/i }).click();
@@ -92,6 +100,7 @@ try {
   );
   await page.getByText("Apply import").click();
   await page.getByText("Import complete").waitFor();
+  await page.getByText(/1 change applied/).waitFor();
   await page.setViewportSize({ width: 375, height: 812 });
   assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
   await page.getByText("New import").click();
