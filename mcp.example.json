@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "enrolment-sync": {
+      "command": "E:/moodle/runtime/php/php.exe",
+      "args": ["E:/moodle/starter/enrolment-sync/bin/mcp"],
+      "env": {
+        "SYNC_IMPORT_DIR": "E:/moodle/starter/enrolment-sync/sample"
+      }
+    }
+  }
+}
