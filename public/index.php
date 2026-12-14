@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/src/Preview.php';
 
+if (PHP_SAPI === 'cli-server' && !str_starts_with($_SERVER['REQUEST_URI'], '/api/')) {
+    return false;
+}
+
 header('Cache-Control: no-store');
 header('Content-Type: application/json');
 try {
