@@ -21,14 +21,18 @@ final class Import
             $counts = array_fill_keys(['create', 'update', 'unchanged', 'skip', 'conflict', 'remove'], 0);
             $digest = hash_init('sha256');
             $queries = [
-                'SELECT line,email,course_code,role,action,reason,raw FROM plan ORDER BY line',
-                "SELECT email,course_code,'remove' AS action,'absent_from_snapshot' AS reason
+                "SELECT line,email,course_code,role,action,reason,raw,previous,
+                 CASE WHEN action IN ('create','update') THEN
+                 json_build_object('first_name',first_name,'last_name',last_name,'role',role,
+                    'starts_at',starts_at,'ends_at',ends_at,'status',status,'source_updated_at',source_updated_at)::text
+                 END AS proposed FROM plan ORDER BY line",
+                "SELECT email,course_code,role,previous,'remove' AS action,'absent_from_snapshot' AS reason
                  FROM removals ORDER BY email,course_code",
             ];
             foreach ($queries as $query) {
                 $db->exec("DECLARE preview_rows CURSOR FOR $query");
                 do {
-                    $rows = $db->query('FETCH 256 FROM preview_rows')->fetchAll(PDO::FETCH_ASSOC);
+                    $rows = $db->query('FETCH 32 FROM preview_rows')->fetchAll(PDO::FETCH_ASSOC);
                     foreach ($rows as $row) {
                         ++$counts[$row['action']];
                         hash_update($digest, serialize($row));

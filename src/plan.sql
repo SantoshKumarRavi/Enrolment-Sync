@@ -6,7 +6,7 @@ WITH valid AS (
     FROM incoming WHERE problem IS NULL
     WINDOW w AS (PARTITION BY email,course_code)
 ), classified AS (
-    SELECT i.*, e.source_updated_at AS stored_at,
+    SELECT i.*, e.source_updated_at AS stored_at, row_to_json(e)::text AS previous,
            CASE
                WHEN i.problem IS NOT NULL THEN i.problem
                WHEN v.conflict THEN 'role_conflict_in_file'
@@ -34,6 +34,6 @@ END AS action FROM classified;
 
 -- A damaged snapshot cannot reliably establish absence.
 CREATE TEMP TABLE removals ON COMMIT DROP AS
-SELECT e.email,e.course_code FROM enrolment_sync.enrolments e
+SELECT e.email,e.course_code,e.role,row_to_json(e)::text AS previous FROM enrolment_sync.enrolments e
 WHERE NOT EXISTS (SELECT FROM plan WHERE problem IS NOT NULL OR action='conflict')
 AND NOT EXISTS (SELECT FROM incoming i WHERE i.email=e.email AND i.course_code=e.course_code);

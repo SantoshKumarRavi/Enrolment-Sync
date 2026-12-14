@@ -24,6 +24,7 @@ type Row = {
   role?: string;
   action: string;
   reason: string;
+  changes?: Record<string, [string | null, string | null]>;
 };
 type Preview = { rows: Row[]; counts: Record<string, number>; token: string };
 const reasons: Record<string, string> = {
@@ -303,7 +304,23 @@ function App() {
                         <td>
                           <span className={"tag " + r.action}>{r.action}</span>
                         </td>
-                        <td>{reasons[r.reason]}</td>
+                        <td>
+                          {reasons[r.reason]}
+                          {r.changes && (
+                            <details>
+                              <summary>View fields</summary>
+                              {Object.entries(r.changes).map(
+                                ([field, [from, to]]) => (
+                                  <div key={field}>
+                                    <strong>{field}</strong>
+                                    <br />
+                                    {from ?? "—"} → {to ?? "—"}
+                                  </div>
+                                ),
+                              )}
+                            </details>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

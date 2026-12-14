@@ -46,7 +46,15 @@ final class Preview
                 }
                 self::csv($rejects, [$row['line'], $row['reason'], ...array_values($raw)]);
             }
-            unset($row['raw']);
+            $old = json_decode($row['previous'] ?? '{}', true);
+            $new = json_decode($row['proposed'] ?? '{}', true);
+            $fields = $row['action'] === 'remove' ? array_keys($old) : array_keys($new);
+            foreach ($fields as $key) {
+                if (($old[$key] ?? null) !== ($new[$key] ?? null)) {
+                    $row['changes'][$key] = [$old[$key] ?? null, $new[$key] ?? null];
+                }
+            }
+            unset($row['raw'], $row['previous'], $row['proposed']);
             $data = json_encode($row, JSON_THROW_ON_ERROR) . "\n";
             if (fwrite($rows, $data) !== strlen($data)) {
                 throw new DomainException('Cannot write preview.');

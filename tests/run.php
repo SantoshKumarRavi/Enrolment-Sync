@@ -81,6 +81,15 @@ function suite(bool $large): void
     } catch (DomainException) {
         check($count() === 1, 'malformed CSV leaves data intact');
     }
+    $write([$base]);
+    $before = $import->run($path, false, $noop);
+    $db->exec("UPDATE enrolment_sync.enrolments SET first_name='Aroha'");
+    try {
+        $import->run($path, true, $noop, $before['hash']);
+        check(false, 'changed stored values invalidate preview even when action stays update');
+    } catch (DomainException) {
+        check($db->query('SELECT first_name FROM enrolment_sync.enrolments')->fetchColumn() === 'Aroha', 'stale update refused');
+    }
 }
 
 suite(in_array('--large', $argv, true));

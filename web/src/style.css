@@ -386,3 +386,12 @@ th {
     font-size: 12px;
   }
 }
+summary {
+  cursor: pointer;
+  color: #315bd4;
+  font-size: 13px;
+}
+details div {
+  font-size: 13px;
+  margin-top: 6px;
+}
