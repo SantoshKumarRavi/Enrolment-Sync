@@ -6,4 +6,4 @@ OpenAI Codex reviewed the brief and starter, proposed the architecture, implemen
 
 The initial preview fingerprint included incoming rows and actions but omitted the stored values. A test previewed a name update, then changed the name in PostgreSQL before applying. The action still said update, so the old implementation incorrectly accepted the stale preview. The new test failed before the fix. The digest now includes the previous record, including for removals. The regression test in tests/run.php checks that the concurrent edit survives. The UI also shows the field differences.
 
-The local tests use generated or starter data. A hosted Supabase connection has not been tested. The candidate should review the code and update this disclosure with any further work before submission.
+The local tests use generated or starter data. Codex also verified schema creation and the sample dry run on Supabase PostgreSQL 17.12 through the session pooler. The preview reported 32 creates, two skips and two conflicts, leaving the table empty. The full import, concurrency and 200,000-row checks ran locally on PostgreSQL 16.16.
