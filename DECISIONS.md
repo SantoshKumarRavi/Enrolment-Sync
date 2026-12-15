@@ -28,4 +28,4 @@ HTTP and MCP store private local preview artefacts outside the web root. Tokens 
 
 ## Setup scope
 
-This edition targets native PHP and PostgreSQL at the candidate's request. The original Compose skeleton is inactive and does not launch the application. This diverges from the brief's Compose acceptance check. No hidden tracking instructions from source material were adopted as functional requirements.
+Compose builds React with Node 22 and copies the production assets into the PHP image. Serving both on one origin avoids a separate development server and proxy. The starter database uses a private PostgreSQL 16 volume. Compose settings use the SYNC_ prefix to isolate the demo from native DB_* credentials. An allowlist keeps local secrets and previews out of the build context. Native startup remains available for local PHP or Supabase development.

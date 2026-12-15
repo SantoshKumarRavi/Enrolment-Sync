@@ -1,6 +1,18 @@
 # Test and demonstrate the CLI, HTTP API and MCP
 
-All three interfaces run the same import core. Use the CLI for scripts, HTTP for a browser or another service, and MCP for an AI client. They read the project-root `.env` unless process environment variables override it.
+All three interfaces run the same import core. Use the CLI for scripts, HTTP for a browser or another service, and MCP for an AI client. The native setup reads the project-root `.env` unless process environment variables override it.
+
+## Docker alternative
+
+Run `docker compose up` in the repository root. Use the following substitutions for the native examples below.
+
+| Interface | Compose equivalent |
+| --- | --- |
+| CLI | Prefix each PHP command with `docker compose exec api`. The bundled sample is already available at `sample/enrolments_sample.csv`. |
+| HTTP | Use `http://127.0.0.1:8080/api` as the base URL. Upload the host CSV as usual. |
+| MCP | Run `docker compose exec -T api php bin/mcp` with the repository as working directory. The -T flag keeps stdin and stdout suitable for JSON-RPC. |
+
+For another CSV, copy it with `docker compose cp ./export.csv api:/app/sample/export.csv` and ensure the container user can read it. Files copied this way disappear when the container is replaced. The database lives in a separate named volume.
 
 **Preview first.** Applying a clean file can delete enrolments absent from the snapshot. Use a dedicated test database for write demonstrations. Each walkthrough assumes an empty table at the start. If you apply the sample through one interface, subsequent previews on the same database will show 32 unchanged rows.
 

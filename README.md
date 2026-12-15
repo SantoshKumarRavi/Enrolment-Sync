@@ -4,11 +4,33 @@ Preview and reconcile a complete student information system CSV with PostgreSQL.
 
 **Use a dedicated database or project.** A clean full snapshot deletes enrolments missing from the export in enrolment_sync.enrolments. Use the text preview or the UI before applying. Test with synthetic students only when connecting external AI clients.
 
+## Docker quick start
+
+Start Docker Desktop in Linux container mode or use Docker Engine with Compose v2 or later. From the repository root run the following command. No .env file, host PHP, Node or PostgreSQL installation is needed.
+
+~~~sh
+docker compose up
+~~~
+
+Open http://127.0.0.1:8080 once the PHP server starts. Node 22 builds the React UI during image creation. Compose waits for PostgreSQL 16, then PHP 8.4 creates the schema and serves the UI and API. Use another terminal for the following checks.
+
+~~~sh
+docker compose ps
+docker compose exec api php bin/check-db
+docker compose exec api php bin/sync import --file sample/enrolments_sample.csv --dry-run
+~~~
+
+The first preview on an empty database reports 32 creates, two skips and two conflicts. Use the web page to apply or omit --dry-run to apply from the CLI. HTTP examples use the same routes on port 8080. To launch MCP from the repository root, use docker compose exec -T api php bin/mcp as the stdio command.
+
+The database has no published host port. Its named volume survives docker compose down. Preview files live in the app container and disappear when it is removed. Run docker compose up --build after editing the code. To change the host port set SYNC_PORT. For a new database volume, SYNC_DB_NAME, SYNC_DB_USER and SYNC_DB_PASSWORD override the local demo defaults. Native DB_* values never select the container database.
+
+For an automated smoke test with Node 22 on the host, run `node tests/docker.mjs` while Compose is running. It checks the production assets, CLI, HTTP API, rejects and MCP with preview requests. On a fresh disposable stack, `node tests/docker.mjs --apply-sample` also writes 32 sample enrolments and verifies that a second preview finds them unchanged.
+
 ## Native setup
 
-Use PHP 8.4 with pdo_pgsql and mbstring, PostgreSQL 16, Node 22 and npm. No Composer dependencies. The supplied Docker Compose starter is unused in this native edition.
+Use PHP 8.4 with pdo_pgsql and mbstring, PostgreSQL 16, Node 22 and npm. No Composer dependencies.
 
-On the prepared Windows workspace, open PowerShell in the project directory. The private .env already connects to a local PostgreSQL cluster on port 55432. The launcher uses the portable PHP and PostgreSQL binaries in ../../runtime, starts the local cluster if needed, creates the schema and serves the built UI.
+On the prepared Windows workspace, open PowerShell in the project directory. Check the private .env for the intended database. The launcher uses the portable PHP and PostgreSQL binaries in ../../runtime, starts the local cluster for a loopback configuration if needed, creates the schema and serves the built UI.
 
 ~~~powershell
 Set-Location E:\moodle\starter\enrolment-sync
