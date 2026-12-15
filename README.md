@@ -4,6 +4,12 @@ Preview and reconcile a complete student information system CSV with PostgreSQL.
 
 **Use a dedicated database or project.** A clean full snapshot deletes enrolments missing from the export in enrolment_sync.enrolments. Use the text preview or the UI before applying. Test with synthetic students only when connecting external AI clients.
 
+## Submission documents
+
+Start with the [one-page decisions and AI summary](docs/pdf/Decisions-and-AI.pdf). The [system design](docs/pdf/System-Design.pdf) includes architecture diagrams, the data model, interface contracts, performance measurements and verification results.
+
+PDF copies of the repository guides are available for [setup and usage](docs/pdf/README.pdf), [technical decisions](docs/pdf/DECISIONS.pdf) and [AI usage](docs/pdf/AI_USAGE.pdf).
+
 ## Docker quick start
 
 Start Docker Desktop in Linux container mode or use Docker Engine with Compose v2 or later. From the repository root run the following command. No .env file, host PHP, Node or PostgreSQL installation is needed.
